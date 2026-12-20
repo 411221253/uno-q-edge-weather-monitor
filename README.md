@@ -241,7 +241,7 @@ uno-q-edge-weather-monitor/
 在筆電終端機執行：
 
 ```bash
-git clone [https://github.com/411221253/uno-q-edge-weather-monitor.git](https://github.com/411221253/uno-q-edge-weather-monitor.git)
+git clone https://github.com/411221253/uno-q-edge-weather-monitor.git
 cd uno-q-edge-weather-monitor
 ```
 
