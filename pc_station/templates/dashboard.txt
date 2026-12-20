@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>UNO Q 局部劇烈天氣臨近預報雷達站</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; }
+    body { background: #0b1120; color: #e2e8f0; padding: 18px; }
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; padding-bottom: 12px; margin-bottom: 16px; }
+    .header h1 { font-size: 20px; color: #38bdf8; letter-spacing: 0.5px; }
+    .badge { padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: bold; }
+    .badge-ok { background: #064e3b; color: #34d399; border: 1px solid #10b981; }
+    .badge-err { background: #7f1d1d; color: #fca5a5; border: 1px solid #ef4444; }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+    button { background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; transition: 0.15s; }
+    button:hover { background: #334155; }
+    button.active { background: #0284c7; border-color: #38bdf8; font-weight: bold; }
+    button.vlm-btn { background: #7c3aed; border-color: #a78bfa; margin-left: auto; }
+    .grid { display: grid; grid-template-columns: 1.1fr 1.2fr 1fr; gap: 16px; }
+    .card { background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 14px; }
+    .card h2 { font-size: 14px; color: #94a3b8; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.8px; }
+    .video-box img { width: 100%; border-radius: 8px; border: 1px solid #334155; display: block; }
+    .risk-banner { margin-top: 12px; padding: 12px; border-radius: 8px; text-align: center; font-weight: bold; font-size: 18px; }
+    .risk-0 { background: #064e3b; color: #6ee7b7; border: 1px solid #10b981; }
+    .risk-1 { background: #1e3a8a; color: #93c5fd; border: 1px solid #3b82f6; }
+    .risk-2 { background: #78350f; color: #fcd34d; border: 1px solid #f59e0b; }
+    .risk-3 { background: #7f1d1d; color: #fca5a5; border: 1px solid #ef4444; animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.65; } }
+    .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .metric { background: #1e293b; padding: 10px; border-radius: 8px; }
+    .metric .label { font-size: 12px; color: #94a3b8; }
+    .metric .val { font-size: 20px; font-weight: bold; color: #f8fafc; margin-top: 2px; }
+    .vlm-box { margin-top: 12px; background: #1e1b4b; border: 1px solid #4338ca; padding: 12px; border-radius: 8px; }
+    .vlm-box .title { font-size: 12px; color: #a5b4fc; font-weight: bold; margin-bottom: 4px; }
+    .vlm-box .text { font-size: 14px; line-height: 1.5; color: #e0e7ff; }
+    canvas { width: 100%; background: #0f172a; border-radius: 8px; border: 1px solid #1e293b; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>⛈️ UNO Q 異構雙核局部劇烈天氣臨近預報雷達站</h1>
+    <span id="connBadge" class="badge badge-err">UNO Q 未連線</span>
+  </div>
+
+  <div class="controls">
+    <button id="btn-live" class="active" onclick="setScenario('live')">📡 即時大氣 + 鏡頭感測</button>
+    <button id="btn-clear" onclick="setScenario('clear')">☀️ 模擬 1：高壓晴朗</button>
+    <button id="btn-pressure_drop" onclick="setScenario('pressure_drop')">🌥️ 模擬 2：氣壓驟降警戒</button>
+    <button id="btn-thunderstorm" onclick="setScenario('thunderstorm')">⚡ 模擬 3：劇烈雷陣雨臨近</button>
+    <button class="vlm-btn" onclick="triggerVLM()">🧠 立即呼叫 Gemini 雲種複檢</button>
+  </div>
+
+  <div class="grid">
+    <div class="card video-box">
+      <h2>天空光學感測 ROI 畫面</h2>
+      <img src="/video_feed" alt="Sky ROI Feed" />
+      <div id="riskBanner" class="risk-banner risk-0">等級 0：晴朗穩定 (降雨機率 0%)</div>
+      <div class="vlm-box">
+        <div class="title">Gemini 2.5 Flash 雲種語意診斷與防災簡報</div>
+        <div id="vlmReport" class="text">系統啟動中...</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>多模態融合特徵與端雲效能指標</h2>
+      <div class="metrics">
+        <div class="metric"><div class="label">3小時氣壓變化 (ΔP)</div><div id="mDeltaP" class="val">-- hPa</div></div>
+        <div class="metric"><div class="label">露點溫差 (T - Td)</div><div id="mDew" class="val">-- °C</div></div>
+        <div class="metric"><div class="label">對流可用位能 (CAPE)</div><div id="mCape" class="val">-- J/kg</div></div>
+        <div class="metric"><div class="label">風速 / 相對濕度</div><div id="mWind" class="val">-- km/h</div></div>
+        <div class="metric"><div class="label">天空雲量 / 暗雲密度</div><div id="mCloud" class="val">-- / --</div></div>
+        <div class="metric"><div class="label">紅藍光譜比 (R/B)</div><div id="mRB" class="val">--</div></div>
+        <div class="metric"><div class="label">UNO Q Edge MLP 推論</div><div id="mEdgeMs" class="val" style="color:#34d399;">-- ms</div></div>
+        <div class="metric"><div class="label">事件觸發雲端節省率</div><div id="mSaving" class="val" style="color:#38bdf8;">-- %</div></div>
+      </div>
+      <h2 style="margin-top:14px;">即時臨近降雨機率趨勢 (Nowcast %)</h2>
+      <canvas id="trendChart" width="440" height="145"></canvas>
+    </div>
+
+    <div class="card">
+      <h2>STM32U585 8x13 雷達與粒子狀態鏡像</h2>
+      <canvas id="radarScope" width="320" height="320"></canvas>
+      <div style="margin-top:12px; font-size:13px; color:#94a3b8; line-height:1.6;">
+        • <b>MCU 硬體渲染：</b>60 FPS 自主運算掃描線與風切雨滴粒子。<br/>
+        • <b>Watchdog 容錯：</b>若 Linux 端中斷超過 8 秒自動轉入離線巡檢模式。<br/>
+        • <b>數據紀錄：</b>即時同步寫入 <code>benchmarks/nowcast_benchmark.csv</code>。
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const probHistory = [];
+    let sweepAngle = 0;
+    let currentRisk = 0;
+    let currentWind = 10;
+
+    async function setScenario(scen) {
+      document.querySelectorAll('.controls button').forEach(b => b.classList.remove('active'));
+      const btn = document.getElementById('btn-' + scen);
+      if (btn) btn.classList.add('active');
+      await fetch('/api/scenario', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scenario: scen })
+      });
+    }
+
+    async function triggerVLM() {
+      await fetch('/api/trigger_vlm', { method: 'POST' });
+    }
+
+    function drawTrend() {
+      const c = document.getElementById('trendChart');
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.strokeStyle = '#1e293b';
+      for (let y = 25; y <= 125; y += 25) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(c.width, y); ctx.stroke();
+      }
+      if (probHistory.length < 2) return;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      probHistory.forEach((val, i) => {
+        const x = (i / 59) * (c.width - 10) + 5;
+        const y = c.height - 12 - (val / 100) * (c.height - 24);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    function drawRadar() {
+      const c = document.getElementById('radarScope');
+      const ctx = c.getContext('2d');
+      const cx = c.width / 2, cy = c.height / 2, r = 135;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      const colors = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444'];
+      const col = colors[currentRisk] || '#10b981';
+
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1.5;
+      [45, 90, 135].forEach(rad => {
+        ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+      });
+
+      sweepAngle += 0.04 + currentWind * 0.0015;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(sweepAngle) * r, cy + Math.sin(sweepAngle) * r);
+      ctx.stroke();
+
+      requestAnimationFrame(drawRadar);
+    }
+
+    async function pollStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const d = await res.json();
+        const badge = document.getElementById('connBadge');
+        if (d.connected) {
+          badge.className = 'badge badge-ok';
+          badge.textContent = `UNO Q 已連線 (RTT ${d.rtt_ms} ms)`;
+        } else {
+          badge.className = 'badge badge-err';
+          badge.textContent = 'UNO Q 連線中...';
+        }
+
+        currentRisk = d.risk_level || 0;
+        currentWind = (d.meteo && d.meteo.wind_speed) || 10;
+
+        const banner = document.getElementById('riskBanner');
+        banner.className = 'risk-banner risk-' + currentRisk;
+        banner.textContent = `等級 ${currentRisk}：${d.risk_label} | 降雨機率 ${d.nowcast_rain_prob}%`;
+
+        document.getElementById('vlmReport').textContent = d.vlm_report || '';
+        document.getElementById('mDeltaP').textContent = `${d.meteo.delta_p_3h} hPa`;
+        document.getElementById('mDew').textContent = `${d.meteo.dewpoint_spread} °C`;
+        document.getElementById('mCape').textContent = `${d.meteo.cape} J/kg`;
+        document.getElementById('mWind').textContent = `${d.meteo.wind_speed} km/h (${d.meteo.humidity}%)`;
+        document.getElementById('mCloud').textContent = `${(d.vision.cloud_cover * 100).toFixed(0)}% / ${(d.vision.dark_density * 100).toFixed(0)}%`;
+        document.getElementById('mRB').textContent = d.vision.rb_ratio;
+        document.getElementById('mEdgeMs').textContent = `${d.edge_infer_ms} ms`;
+        document.getElementById('mSaving').textContent = `${d.api_saving_pct} %`;
+
+        probHistory.push(d.nowcast_rain_prob || 0);
+        if (probHistory.length > 60) probHistory.shift();
+        drawTrend();
+      } catch (e) {}
+      setTimeout(pollStatus, 400);
+    }
+
+    drawRadar();
+    pollStatus();
+  </script>
+</body>
+</html>
